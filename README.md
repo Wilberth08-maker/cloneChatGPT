@@ -33,8 +33,11 @@ src/
 
 - Autenticación con JWT (decodificada en frontend)
 - Gestión de chats y mensajes con persistencia
-- Renderizado de Markdown con soporte para código (`react-markdown`, `remark-gfm`, `rehype-raw`)
-- Sintaxis destacada con `react-syntax-highlighter`
+- Respuestas de la IA en streaming en tiempo real (SSE), con botón para detener la respuesta
+- Renderizado de Markdown con soporte para código (`react-markdown`, `remark-gfm`)
+- Fórmulas matemáticas en LaTeX con `remark-math` + `rehype-katex` (tolerante a fórmulas incompletas durante el streaming)
+- Sintaxis destacada con `react-syntax-highlighter`, etiqueta de lenguaje y botón "Copiar código"
+- Diseño responsivo sin desbordes en móvil
 - Modo oscuro con persistencia
 - Animaciones personalizadas con Tailwind (`@keyframes`)
 - Manejo de errores con `try/catch` y feedback visual
