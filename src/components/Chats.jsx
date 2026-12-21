@@ -109,8 +109,8 @@ const Chats = ({ onOpenMenu }) => {
 
     return (
         <>
-            <div className=" flex-1 bg-white flex flex-col min-h-[100dvh] dark:bg-gray-900 dark:text-white">
-                <div className="flex flex-col h-full dark:bg-gray-900 dark:text-gray-100 ">
+            <div className="flex-1 min-w-0 h-full bg-white flex flex-col dark:bg-gray-900 dark:text-white">
+                <div className="flex flex-col flex-1 min-h-0 dark:bg-gray-900 dark:text-gray-100 ">
                     <div className={`sticky top-0 z-10 bg-[#FEFEFE] dark:bg-gray-900 ${messages.length > 0 ? "border-b border-gray-100 dark:border-gray-700 bg-[#FEFEFE] dark:bg-gray-900" : ""} flex items-center justify-between pl-2 pr-2 pt-1.5 pb-1.5 `}>
                         <div className='flex'>
                             <button
@@ -218,7 +218,7 @@ const Chats = ({ onOpenMenu }) => {
                             </>
                         )}
                     </div>
-                    <div className={`mi-div flex flex-col flex-grow overflow-y-auto p-2 ${messages.length === 0 ? "justify-center items-center pb-5" : "justify-start"} `}>
+                    <div className={`mi-div flex flex-col flex-grow min-h-0 overflow-y-auto p-2 ${messages.length === 0 ? "justify-center items-center pb-5" : "justify-start"} `}>
                         <div className={`chat-scroll flex flex-col items-center overflow-y-auto pb-4 p-2 ${messages.length > 0 ? "flex-grow" : "justify-center"} `}>
                             {messages.length === 0 && (
                                 <div className="flex flex-col items-center text-center">

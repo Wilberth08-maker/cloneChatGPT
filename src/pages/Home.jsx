@@ -17,12 +17,12 @@ const Home = () => {
     } = useChatContext();
 
     return (
-        <div className="flex h-screen">
+        <div className="flex h-dvh overflow-hidden">
             {showConfirmModal && <ConfirmModal />}
 
             {isBlocked && <AuthModal />}
             {/* ESCRITORIO */}
-            <div className='hidden md:block'>
+            <div className='hidden md:block h-full'>
                 {isCompact ? (
                     <SideBarCompact
                         onExpand={() => setIsCompact(false)}

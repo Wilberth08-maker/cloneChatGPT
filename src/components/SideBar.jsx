@@ -36,7 +36,7 @@ const SideBar = ({ className, onCollapse, onClose, onMenuSearchOpen, onMenuSearc
 
   return (
     <>
-      <div className={`sideBar bg-[#fafafa] text-black w-64 max-md:w-full flex flex-col h-screen border-r border-gray-100 overflow-y-auto chat-scroll dark:bg-gray-950 dark:text-gray-200 dark:border-gray-700 ${className}`}>
+      <div className={`sideBar bg-[#fafafa] text-black w-64 max-md:w-full flex flex-col h-full border-r border-gray-100 overflow-y-auto chat-scroll dark:bg-gray-950 dark:text-gray-200 dark:border-gray-700 ${className}`}>
         <div className='upperSide flex flex-col flex-grow'>
           <div className={`${chats.length > 4 ? "border-b border-gray-100 dark:border-gray-700" : ""} upperSideTop flex items-center p-1.5 justify-between sticky top-0 bg-[#fafafa] z-10 dark:bg-gray-950 dark:text-gray-200`}>
             <button className='group p-2 rounded-xl transition-colors duration-200 hover:bg-[#ebebeb] dark:text-gray-200 dark:hover:bg-gray-800'>
