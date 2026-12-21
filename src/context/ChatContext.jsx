@@ -14,10 +14,11 @@ export const ChatProvider = ({ children }) => {
     const [messageCount, setMessageCount] = useState(0);
     const [isBlocked, setIsBlocked] = useState(false);
     const { isAuth, authToken } = useContext(AuthContext);
-    const [pendingText, setPendingText] = useState("");
-    const [streamingIndex, setStreamingIndex] = useState(0);
-    const [streamingChatID, setStreamingChatID] = useState(null);
     const [isStreaming, setIsStreaming] = useState(false);
+    // Permite cancelar la respuesta en curso (botón detener)
+    const abortControllerRef = useRef(null);
+    // Chat visible en este momento (para no escribir el stream en otro chat si el usuario cambia)
+    const currentChatIDRef = useRef(null);
     const [showConfirmModal, setShowConfirmModal] = useState(false);
     const [chatIdToDelete, setChatIdToDelete] = useState(null);
 
@@ -142,49 +143,68 @@ export const ChatProvider = ({ children }) => {
 
 
     useEffect(() => {
-        if (!pendingText || streamingChatID !== currentChatID) return;
-
-        const words = pendingText.split(" ");
-        let index = 0;
-
-        setIsStreaming(true);
-
-        const interval = setInterval(() => {
-            index += 2;
-            if (index > words.length) index = words.length;
-            setStreamingIndex(index);
-            setChats(prevChats =>
-                prevChats.map(chat =>
-                    chat.id === currentChatID
-                        ? {
-                            ...chat,
-                            messages: chat.messages.map((msg, i) =>
-                                i === chat.messages.length - 1
-                                    ? { ...msg, content: words.slice(0, index).join(" ") + (index < words.length ? " " : "") }
-                                    : msg
-                            )
-                        }
-                        : chat
-                )
-            );
-
-            if (index >= words.length) {
-                clearInterval(interval);
-                setIsStreaming(false);
-            }
-        }, 70);
-
-        return () => {
-            clearInterval(interval);
-            setIsStreaming(false);
-        }
-    }, [pendingText, currentChatID, streamingChatID]);
-
-    useEffect(() => {
-        setPendingText("");
-        setStreamingChatID(null);
-        setStreamingIndex(0);
+        currentChatIDRef.current = currentChatID;
     }, [currentChatID]);
+
+    // Reemplaza el contenido del último mensaje del asistente (en el chat indicado y en pantalla)
+    const updateAssistantReply = (chatId, content) => {
+        const replaceLast = (list = []) => {
+            const last = list[list.length - 1];
+            if (!last || last.role !== 'assistant') return list;
+            return [...list.slice(0, -1), { ...last, content }];
+        };
+
+        setChats(prevChats =>
+            prevChats.map(chat =>
+                chat.id === chatId ? { ...chat, messages: replaceLast(chat.messages) } : chat
+            )
+        );
+
+        if (currentChatIDRef.current === chatId) {
+            setMessages(prev => replaceLast(prev));
+        }
+    };
+
+    // Lee la respuesta SSE del backend ({ type: "meta" | "delta" | "done" }) y llama a onDelta con cada fragmento.
+    // Si el servidor responde JSON (versión anterior del backend), lo trata como un único fragmento.
+    const readChatResponse = async (response, onDelta) => {
+        const contentType = response.headers.get('Content-Type') || '';
+        if (!contentType.includes('text/event-stream') || !response.body) {
+            const data = await response.json();
+            onDelta(data.reply ?? '');
+            return;
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+
+            // Un evento puede llegar partido en varios chunks: solo procesamos los completos (terminan en \n\n)
+            buffer += decoder.decode(value, { stream: true });
+            const events = buffer.split('\n\n');
+            buffer = events.pop();
+
+            for (const rawEvent of events) {
+                const dataLine = rawEvent.split('\n').find(line => line.startsWith('data:'));
+                if (!dataLine) continue;
+                try {
+                    const event = JSON.parse(dataLine.slice(5).trim());
+                    if (event.type === 'delta' && event.text) onDelta(event.text);
+                } catch {
+                    // evento mal formado: se ignora
+                }
+            }
+        }
+    };
+
+    // Detiene la respuesta que se está generando
+    const handleStopStreaming = useCallback(() => {
+        abortControllerRef.current?.abort();
+    }, []);
 
     // Maneja el envío de mensajes
     const handleSendMessage = async () => {
@@ -311,49 +331,71 @@ export const ChatProvider = ({ children }) => {
                 : [...messages.filter(msg => msg.content !== '...'), newUserMessage];
 
 
-            // 2. Enviar el mensaje del usuario al backend
+            // Deja el chat con el historial enviado + el placeholder del asistente que se irá llenando
+            setChats(prevChats =>
+                prevChats.map(chat =>
+                    chat.id === chatIdToUse
+                        ? { ...chat, messages: [...messagesForIA, { role: "assistant", content: "" }], updatedAt: new Date().toISOString() }
+                        : chat
+                )
+            );
+
+            // 3. Enviar el mensaje al backend y recibir la respuesta en streaming
+            const controller = new AbortController();
+            abortControllerRef.current = controller;
+
             const response = await fetch(`${API_BASE_URL}/chat`, {
                 method: 'POST',
                 headers: authHeaders,
                 body: JSON.stringify({
                     chatId: chatIdToUse, // Envía el ID del chat
-                    messages: messagesForIA // Envía todo el historial
+                    messages: messagesForIA, // Envía todo el historial
+                    stream: true,
                 }),
+                signal: controller.signal,
             });
 
             if (!response.ok) {
-                const errorData = await response.json();
-                throw new Error(`Error en la respuesta de la IA desde el backend: ${errorData.error || response.statusText}`);
+                const errorData = await response.json().catch(() => ({}));
+                throw new Error(errorData.error || response.statusText);
             }
 
-            const data = await response.json();
+            let fullReply = '';
+            try {
+                await readChatResponse(response, (delta) => {
+                    if (!fullReply) {
+                        // Primer fragmento: se quita el indicador de carga y empieza el streaming
+                        setIsLoading(false);
+                        setIsStreaming(true);
+                    }
+                    fullReply += delta;
+                    updateAssistantReply(chatIdToUse, fullReply);
+                });
+            } catch (error) {
+                // Si el usuario pulsó "detener", conservamos lo que ya se mostró
+                if (error.name !== 'AbortError') throw error;
+            }
 
-            setPendingText(data.reply);
-            setStreamingChatID(chatIdToUse);
-            setStreamingIndex(0);
-
-            //Actualizar el estado 'chats' directamente con la respuesta de la IA.
-            setChats(prevChats => {
-                return prevChats.map(chat =>
-                    chat.id === chatIdToUse
-                        ? { ...chat, messages: [...messagesForIA, { role: "assistant", content: "" }], updatedAt: new Date().toISOString() }
-                        : chat
-                );
-            });
+            if (!fullReply) {
+                updateAssistantReply(chatIdToUse, controller.signal.aborted
+                    ? "_Respuesta detenida._"
+                    : "Lo siento, no se recibió respuesta. Por favor, inténtalo de nuevo.");
+            }
 
             // Incrementa el contador de mensajes si el usuario no está autenticado
             setMessageCount(prev => prev + 1);
 
         } catch (error) {
-            console.error("Error al comunicarse con la IA o guardar chat:", error);
-            setMessages(prevMessages => {
-                // Reemplaza el placeholder o añade el mensaje de error
-                const updated = prevMessages.filter(msg => msg.content !== '...');
-                return [...updated, { role: 'assistant', content: "Lo siento, hubo un error al obtener la respuesta. Por favor, inténtalo de nuevo." }];
-            });
-            await fetchChats();
+            if (error.name === 'AbortError') {
+                updateAssistantReply(chatIdToUse, "_Respuesta detenida._");
+            } else {
+                console.error("Error al comunicarse con la IA:", error);
+                updateAssistantReply(chatIdToUse, "Lo siento, hubo un error al obtener la respuesta. Por favor, inténtalo de nuevo.");
+            }
         } finally {
+            abortControllerRef.current = null;
             setIsLoading(false);
+            setIsStreaming(false);
             setSkipNextSync(false);
         }
     };
@@ -368,9 +410,6 @@ export const ChatProvider = ({ children }) => {
     // Maneja la selección de un chat
     const handleChatSelect = (chatId) => {
         setCurrentChatID(chatId);
-        setPendingText("");
-        setStreamingChatID(null);
-        setStreamingIndex(0);
         setInput("");
     }
 
@@ -462,6 +501,7 @@ export const ChatProvider = ({ children }) => {
         searchRef,
         getBlockCountdown,
         isStreaming,
+        handleStopStreaming,
         handleEditMessage,
     }
 

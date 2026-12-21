@@ -26,6 +26,7 @@ const Chats = ({ onOpenMenu }) => {
         getBlockCountdown,
         setIsBlocked,
         isStreaming,
+        handleStopStreaming,
         handleEditMessage,
         handleNewChat,
     } = useChatContext();
@@ -302,7 +303,10 @@ const Chats = ({ onOpenMenu }) => {
                                     </button>
                                     {isLoading || isStreaming ? (
                                         <button
-                                            className="group p-2 rounded-3xl transition-colors duration-200 bg-gray-200 text-black dark:text-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700"
+                                            onClick={handleStopStreaming}
+                                            aria-label="Detener respuesta"
+                                            title="Detener respuesta"
+                                            className="group p-2 rounded-3xl transition-colors duration-200 bg-gray-200 text-black hover:bg-gray-300 dark:text-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700"
                                         >
                                             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="size-5">
                                                 <path fillRule="evenodd" d="M4.5 7.5a3 3 0 0 1 3-3h9a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3v-9Z" clipRule="evenodd" />

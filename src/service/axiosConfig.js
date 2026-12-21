@@ -23,36 +23,41 @@ axiosInstance.interceptors.request.use(
   }
 );
 
-// 🛑 Interceptor de response — manejo de errores con mensajes custom
+// Mensajes amigables para el usuario según el código HTTP (sin mostrar el código)
+const FRIENDLY_MESSAGES = {
+  400: "Revisa los datos ingresados e inténtalo de nuevo.",
+  401: "Correo o contraseña incorrectos.",
+  403: "No tienes permiso para realizar esta acción.",
+  404: "No encontramos lo que buscabas.",
+  409: "Este correo ya está registrado. Inicia sesión o usa otro correo.",
+  429: "Demasiados intentos. Espera un momento e inténtalo de nuevo.",
+};
+
+// 🛑 Interceptor de response — convierte el error en un mensaje listo para mostrar
 axiosInstance.interceptors.response.use(
   (response) => response,
   (error) => {
     const status = error.response?.status;
-    const backendMessage =
-      error.response?.data?.message || error.response?.data?.error || error.response?.data?.msg;
 
-    let customMessage = "";
-
-    if (status) {
-      customMessage += `Código ${status}. `;
-    }
-
-    if (backendMessage) {
-      customMessage += backendMessage;
-    } else if (status === 404) {
-      customMessage += "Recurso no encontrado (404). Verifica la ruta del endpoint.";
-    } else if (status === 500) {
-      customMessage += "Error interno del servidor (500).";
-    } else if (status === 401) {
-      customMessage += "No autorizado (401). Revisa las credenciales.";
-    } else if (status === 400) {
-      customMessage += "Solicitud mal formada (400). Verifica los datos enviados.";
+    let message;
+    if (!error.response) {
+      message = "No se pudo conectar con el servidor. Revisa tu conexión.";
+    } else if (FRIENDLY_MESSAGES[status]) {
+      message = FRIENDLY_MESSAGES[status];
+    } else if (status >= 500) {
+      message = "Algo salió mal de nuestro lado. Inténtalo más tarde.";
     } else {
-      customMessage += "Error desconocido.";
+      message = error.response.data?.error || "Ocurrió un error inesperado.";
     }
 
-    console.error(customMessage);
-    return Promise.reject(new Error(customMessage));
+    // Solo en desarrollo dejamos el detalle técnico en la consola
+    if (import.meta.env.DEV) {
+      console.debug(`[API] ${error.config?.method?.toUpperCase()} ${error.config?.url} → ${status ?? "sin respuesta"}`);
+    }
+
+    const friendlyError = new Error(message);
+    friendlyError.status = status;
+    return Promise.reject(friendlyError);
   }
 );
 

@@ -23,7 +23,6 @@ const Signup = () => {
                 toast.error("❌ Error al registrar usuario.")
             }
         } catch (error) {
-            console.log("Ocurrio un error en signup:", error);
             toast.error(error.message || "Error al registrar usuario")
         }
     }
