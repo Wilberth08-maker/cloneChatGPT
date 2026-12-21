@@ -42,6 +42,18 @@
     box-sizing: border-box;
 }
 
+// Fórmulas en bloque: scroll horizontal en móvil en lugar de desbordar
+.message__markdown .katex-display {
+    margin: 0.5rem 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0.25rem 0;
+}
+
+.message__markdown .katex {
+    font-size: 1.1em;
+}
+
 .message__link {
     color: #3b82f6;
     text-decoration: underline;

@@ -243,6 +243,7 @@ const Chats = ({ onOpenMenu }) => {
                                                 content={msg.content}
                                                 isLoading={isLoading}
                                                 isLast={index === messages.length - 1}
+                                                isStreaming={isStreaming && index === messages.length - 1}
                                             />
                                             {
                                                 msg.role === 'user' && (
