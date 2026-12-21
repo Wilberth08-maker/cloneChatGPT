@@ -22,7 +22,9 @@ export const ChatProvider = ({ children }) => {
     const [showConfirmModal, setShowConfirmModal] = useState(false);
     const [chatIdToDelete, setChatIdToDelete] = useState(null);
 
-    const [justCreatedChatId, setJustCreatedChatId] = useState(null);
+    // Chat recién creado que debe quedar seleccionado tras recargar la lista.
+    // Es un ref (no estado) para que fetchChats no cambie al crear un chat y no se reinicie la vista.
+    const justCreatedChatIdRef = useRef(null);
 
     const API_BASE_URL = `${import.meta.env.VITE_API_BASE_URL}/api`;
 
@@ -78,12 +80,11 @@ export const ChatProvider = ({ children }) => {
 
             // Seleccionar el primer chat si el chat actual ya no existe
             if (data.length > 0) {
+                const justCreatedId = justCreatedChatIdRef.current;
+                justCreatedChatIdRef.current = null;
                 setCurrentChatID(prevId => {
                     // respetar chat recien creado
-                    if (justCreatedChatId) {
-                        setJustCreatedChatId(null);
-                        return justCreatedChatId;
-                    }
+                    if (justCreatedId) return justCreatedId;
                     // Si el actual ya no existe, fallback al primero
                     if (!prevId || !data.some(chat => chat.id === prevId)) {
                         return data[0].id;
@@ -101,13 +102,13 @@ export const ChatProvider = ({ children }) => {
                 setMessages([{ role: 'assistant', content: "No se pudieron cargar los chats existentes." }]);
             }
         }
-    }, [authToken, justCreatedChatId]);
+    }, [authToken]);
 
     useEffect(() => {
         if (isAuth && authToken) {
             setIsBlocked(false);
             setCurrentChatID(null);
-            setJustCreatedChatId(null);
+            justCreatedChatIdRef.current = null;
 
             fetchChats();
         } else {
@@ -146,22 +147,20 @@ export const ChatProvider = ({ children }) => {
         currentChatIDRef.current = currentChatID;
     }, [currentChatID]);
 
-    // Reemplaza el contenido del último mensaje del asistente (en el chat indicado y en pantalla)
-    const updateAssistantReply = (chatId, content) => {
-        const replaceLast = (list = []) => {
-            const last = list[list.length - 1];
-            if (!last || last.role !== 'assistant') return list;
-            return [...list.slice(0, -1), { ...last, content }];
-        };
+    // Escribe la conversación completa (historial enviado + respuesta actual del asistente)
+    // en el chat indicado y en pantalla. Al reconstruirla entera, aunque una recarga de chats
+    // del servidor la haya sobrescrito a medias, el siguiente fragmento la deja correcta.
+    const updateAssistantReply = (chatId, baseMessages, content) => {
+        const conversation = [...baseMessages, { role: 'assistant', content }];
 
         setChats(prevChats =>
             prevChats.map(chat =>
-                chat.id === chatId ? { ...chat, messages: replaceLast(chat.messages) } : chat
+                chat.id === chatId ? { ...chat, messages: conversation } : chat
             )
         );
 
         if (currentChatIDRef.current === chatId) {
-            setMessages(prev => replaceLast(prev));
+            setMessages(conversation);
         }
     };
 
@@ -240,6 +239,8 @@ export const ChatProvider = ({ children }) => {
 
         let chatIdToUse = currentChatID;
         let newChatCreated = false;
+        // Historial que se envía a la IA (también se usa para reconstruir la conversación en pantalla)
+        let messagesForIA = [newUserMessage];
 
         try {
             // 1. Si no hay chat seleccionado, crea uno nuevo
@@ -261,7 +262,7 @@ export const ChatProvider = ({ children }) => {
 
                         newChatCreated = true;
 
-                        setJustCreatedChatId(chatIdToUse);
+                        justCreatedChatIdRef.current = chatIdToUse;
 
                         const initialMessage = [newUserMessage, { role: 'assistant', content: '' }];
 
@@ -326,7 +327,7 @@ export const ChatProvider = ({ children }) => {
             // 2. Prepara el mensaje del usuario para enviar a la IA
             // Si es un nuevo chat, solo envía el mensaje del usuario
             // Si es un chat existente, envía el historial de mensajes
-            const messagesForIA = newChatCreated
+            messagesForIA = newChatCreated
                 ? [newUserMessage]
                 : [...messages.filter(msg => msg.content !== '...'), newUserMessage];
 
@@ -369,7 +370,7 @@ export const ChatProvider = ({ children }) => {
                         setIsStreaming(true);
                     }
                     fullReply += delta;
-                    updateAssistantReply(chatIdToUse, fullReply);
+                    updateAssistantReply(chatIdToUse, messagesForIA, fullReply);
                 });
             } catch (error) {
                 // Si el usuario pulsó "detener", conservamos lo que ya se mostró
@@ -377,7 +378,7 @@ export const ChatProvider = ({ children }) => {
             }
 
             if (!fullReply) {
-                updateAssistantReply(chatIdToUse, controller.signal.aborted
+                updateAssistantReply(chatIdToUse, messagesForIA, controller.signal.aborted
                     ? "_Respuesta detenida._"
                     : "Lo siento, no se recibió respuesta. Por favor, inténtalo de nuevo.");
             }
@@ -387,10 +388,10 @@ export const ChatProvider = ({ children }) => {
 
         } catch (error) {
             if (error.name === 'AbortError') {
-                updateAssistantReply(chatIdToUse, "_Respuesta detenida._");
+                updateAssistantReply(chatIdToUse, messagesForIA, "_Respuesta detenida._");
             } else {
                 console.error("Error al comunicarse con la IA:", error);
-                updateAssistantReply(chatIdToUse, "Lo siento, hubo un error al obtener la respuesta. Por favor, inténtalo de nuevo.");
+                updateAssistantReply(chatIdToUse, messagesForIA, "Lo siento, hubo un error al obtener la respuesta. Por favor, inténtalo de nuevo.");
             }
         } finally {
             abortControllerRef.current = null;
