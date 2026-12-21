@@ -52,6 +52,10 @@
 
 .message__markdown .katex {
     font-size: 1.1em;
+    // KaTeX añade una copia invisible en MathML (.katex-mathml) con position: absolute.
+    // Sin un ancestro posicionado se ubica respecto a la página y la estira hacia abajo
+    // (aparece espacio gris al final). Con relative queda contenida dentro del chat.
+    position: relative;
 }
 
 .message__link {
